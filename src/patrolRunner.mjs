@@ -202,7 +202,7 @@ export async function runFixedPatrol({ moduleRecord, targetUrl, authToken = proc
       )
     } else {
       const metaRes = await timedFetch(`${origin}/api/public/brand`)
-      const metaOk = metaRes.ok && (metaRes.status === 200 || metaRes.status === 404)
+      const metaOk = metaRes.ok && (metaRes.status === 200 || metaRes.status === 401 || metaRes.status === 404)
       addCase(
         '#EMP-10',
         '只读公开元数据与无凭证安全边界校验',

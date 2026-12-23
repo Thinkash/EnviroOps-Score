@@ -167,7 +167,8 @@ function runProcessWithStdin(command, args, stdinText, timeoutMs = 120000) {
       settled = true
       clearTimeout(timer)
       if (code !== 0) {
-        reject(new Error(`本地 CLI (${command}) 退出码 ${code}: ${sanitizeEvidence(stderr || stdout).slice(0, 300)}`))
+        const tail = sanitizeEvidence((stderr || stdout).trim()).slice(-300)
+        reject(new Error(`本地 CLI (${command}) 退出码 ${code}: ${tail}`))
       } else {
         resolve({ stdout, stderr })
       }
@@ -190,10 +191,16 @@ async function invokeClaudeCLI(prompt, timeoutMs) {
 
 async function invokeCodexCLI(prompt, timeoutMs) {
   const outFile = path.join(os.tmpdir(), `enviroops-codex-eval-${Date.now()}-${Math.random().toString(16).slice(2)}.txt`)
+  const tier = String(process.env.SCORE_CODEX_SERVICE_TIER || 'fast').trim()
+  const args = ['exec']
+  if (tier) {
+    args.push('-c', `service_tier="${tier}"`)
+  }
+  args.push('--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '-o', outFile, '-')
   try {
     const { stdout } = await runProcessWithStdin(
       'codex',
-      ['exec', '--skip-git-repo-check', '--sandbox', 'read-only', '--ephemeral', '-o', outFile, '-'],
+      args,
       prompt,
       timeoutMs,
     )
