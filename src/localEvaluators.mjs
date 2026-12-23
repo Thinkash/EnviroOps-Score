@@ -43,6 +43,27 @@ export function buildEvaluationPrompt({ patrolResult, overviewSnapshot, extraNot
     evidence: sanitizeEvidence(m.raw_evidence),
   }))
 
+  const sitePages = Array.isArray(patrolResult.pages)
+    ? patrolResult.pages.map(p => ({
+        path: p.path,
+        label: p.label,
+        title: p.title,
+        load_ms: p.load_ms,
+        fcp_ms: p.fcp_ms,
+        passed: p.passed,
+        white_screen: p.white_screen,
+        page_overflow_x: p.page_overflow_x,
+        clipped_tables: p.clipped_tables,
+        overlaps: p.overlaps,
+        squished_pills: p.squished_pills,
+        raw_english_hits: p.raw_english_hits,
+        console_errors: p.console_errors,
+        api_failures: p.api_failures,
+        kpi_snippets: p.kpi_snippets,
+        defects: p.defects,
+      }))
+    : undefined
+
   const payload = {
     target_url: patrolResult.target_url,
     app_version: patrolResult.app_version,
@@ -50,12 +71,18 @@ export function buildEvaluationPrompt({ patrolResult, overviewSnapshot, extraNot
       code: patrolResult.module_code,
       name: patrolResult.module_name,
       route: patrolResult.route,
+      role_label: patrolResult.role_label || '',
       passed: patrolResult.passed,
       total: patrolResult.total,
       score_pct: patrolResult.score_pct,
       avg_latency_ms: patrolResult.avg_latency_ms,
+      p75_ms: patrolResult.p75_ms ?? null,
+      p95_ms: patrolResult.p95_ms ?? null,
+      pages_scanned: patrolResult.pages_scanned ?? null,
+      login_page_inspect: patrolResult.login_page_inspect ?? null,
     },
     fixed_cases: sanitizedCases,
+    site_scan_pages: sitePages,
     current_board_metrics: metricsBrief,
     extra_observations: sanitizeEvidence(extraNotes),
   }

@@ -295,6 +295,43 @@ export class ScoreStore {
     this._save()
     return { module: mod, metric: updatedMetric, report: reportRecord }
   }
+
+  /**
+   * 写入全站浏览器扫描 + 本地模型深度评估报告（不依赖单个模块记录）。
+   */
+  recordFullSiteScan({ patrolResult, evaluation, markdownReport }) {
+    const now = new Date()
+    if (patrolResult.app_version) this.state.app_version = patrolResult.app_version
+    if (patrolResult.target_url) this.state.target_url = patrolResult.target_url
+    this.state.updated_at = formatDateTime(now)
+
+    const mdFilename = `${patrolResult.run_id}_full_site.md`
+    const mdFullPath = path.join(this.reportsDir, mdFilename)
+    fs.writeFileSync(mdFullPath, markdownReport || '', 'utf8')
+
+    const reportRecord = {
+      run_id: patrolResult.run_id,
+      module_code: 'full_site',
+      module_name: patrolResult.module_name || '全站扫描',
+      target_url: patrolResult.target_url,
+      app_version: this.state.app_version,
+      created_at: formatDateTime(now),
+      evaluator_mode: evaluation?.mode || 'none',
+      overall_score_10: evaluation?.overall_score_10 ?? null,
+      divergence_alert: Boolean(evaluation?.divergence_alert),
+      divergence_gap_10: evaluation?.divergence_gap_10 ?? null,
+      patrol_result: patrolResult,
+      evaluation,
+      markdown_path: mdFullPath,
+      markdown: markdownReport || '',
+    }
+    this.state.reports.unshift(reportRecord)
+    if (this.state.reports.length > 50) {
+      this.state.reports = this.state.reports.slice(0, 50)
+    }
+    this._save()
+    return { report: reportRecord }
+  }
 }
 
 export function calcRadar(metrics) {

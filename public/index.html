@@ -223,6 +223,7 @@
         <button type="button" class="seg-btn is-active" data-mode="mvp" onclick="setViewMode('mvp')">最小首版</button>
         <button type="button" class="seg-btn" data-mode="explore" onclick="setViewMode('explore')">探索版</button>
       </div>
+      <button type="button" class="btn" id="btnFullScan" onclick="runFullScan()">全站扫描 + AI评估</button>
       <button type="button" class="btn btn-primary" id="btnFirstAnomaly" onclick="openFirstAnomaly()">查看首条待跟进</button>
     </div>
   </header>
@@ -543,6 +544,30 @@
           </tbody>
         </table>
       ` : '<div style="padding:24px;text-align:center;color:var(--t600);">暂无匹配项</div>';
+    }
+
+    async function runFullScan() {
+      if (state.busy) return;
+      state.busy = true;
+      const btn = document.getElementById('btnFullScan');
+      btn.disabled = true;
+      btn.textContent = '全站扫描与评估中...';
+      showToast(`正在启动无头浏览器全站扫描并调用本地 ${state.evaluator} 深度评估，预计 1~2 分钟...`);
+      try {
+        const res = await api('/api/scan/full', {
+          method: 'POST',
+          body: JSON.stringify({ evaluator: state.evaluator }),
+        });
+        await loadOverview();
+        showToast(`全站扫描完成（${res.patrol.pages_scanned} 页，综合分 ${res.evaluation?.overall_score_10 ?? '待核实'}/10）`);
+        if (res.report?.run_id) openReportDetail(res.report.run_id);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        state.busy = false;
+        btn.disabled = false;
+        btn.textContent = '全站扫描 + AI评估';
+      }
     }
 
     function openFirstAnomaly() {

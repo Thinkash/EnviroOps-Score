@@ -4,12 +4,15 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { ScoreStore, formatDateTime } from './store.mjs'
 import { runFixedPatrol } from './patrolRunner.mjs'
+import { runFullSiteScan } from './siteScanner.mjs'
 import { runLocalEvaluation, EVALUATOR_MODES } from './localEvaluators.mjs'
 import { renderDetailedMarkdownReport } from './reportRenderer.mjs'
 import { getTargetUrl } from './envGuard.mjs'
+import { loadDotEnv, getConfiguredAccounts } from './dotenv.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const ROOT_DIR = path.resolve(__dirname, '..')
+loadDotEnv(ROOT_DIR)
 const PUBLIC_DIR = path.join(ROOT_DIR, 'public')
 const DATA_DIR = path.join(ROOT_DIR, 'data')
 
@@ -56,12 +59,49 @@ export function createServer({ dataDir = DATA_DIR, customInvokers = null } = {})
       }
 
       if (req.method === 'GET' && pathname === '/api/health') {
+        const accounts = getConfiguredAccounts().map(a => ({ role: a.role, label: a.label }))
         return sendJSON(res, 200, {
           ok: true,
           service: 'enviroops-score',
           target_url: getTargetUrl(),
           evaluators: ['claude', 'codex', 'dual'],
+          accounts_configured: accounts,
         })
+      }
+
+      if (req.method === 'POST' && pathname === '/api/scan/full') {
+        const body = await readJSONBody(req)
+        const accounts = getConfiguredAccounts()
+        if (!accounts.length) {
+          return sendJSON(res, 400, { error: '尚未配置测试端账号，请在 e:\\github\\EnviroOps-Score\\.env 填写 SCORE_LOGIN_USER 和 SCORE_LOGIN_PASS' })
+        }
+        const chosen = body.role ? (accounts.find(a => a.role === body.role) || accounts[0]) : accounts[0]
+        const evaluatorMode = EVALUATOR_MODES.has(body.evaluator) ? body.evaluator : 'claude'
+        const skipAI = body.skip_ai === true
+        const patrolResult = await runFullSiteScan({
+          targetUrl: body.target_url,
+          account: chosen,
+          screenshotsRoot: path.join(dataDir, 'screenshots'),
+          maxPages: Number(body.max_pages || process.env.SCORE_MAX_PAGES || 28),
+        })
+        let evaluation = null
+        let markdown = ''
+        if (!skipAI) {
+          evaluation = await runLocalEvaluation({
+            mode: evaluatorMode,
+            patrolResult,
+            overviewSnapshot: store.getOverview(),
+            extraNotes: body.extra_notes || '',
+            customInvokers,
+          })
+          markdown = renderDetailedMarkdownReport({
+            patrolResult,
+            evaluation,
+            createdAt: formatDateTime(new Date()),
+          })
+        }
+        const saved = store.recordFullSiteScan({ patrolResult, evaluation, markdownReport: markdown })
+        return sendJSON(res, 200, { patrol: patrolResult, evaluation, report: saved.report })
       }
 
       if (req.method === 'GET' && pathname === '/api/overview') {
