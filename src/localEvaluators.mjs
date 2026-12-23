@@ -140,24 +140,50 @@ ${JSON.stringify(payload, null, 2)}`
 }
 
 /**
- * 容错提取模型返回的 JSON 对象。
+ * 容错提取模型返回的 JSON 对象（支持纯 JSON、markdown 代码块、或正文中嵌有的最大合法 JSON 对象）。
  */
 export function extractJSONObject(rawText) {
   const text = String(rawText || '').trim()
   if (!text) throw new Error('模型返回空内容')
-  // 1. 直接解析
   try { return JSON.parse(text) } catch { /* continue */ }
-  // 2. 提取 ```json ... ```
-  const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/i)
-  if (fenced) {
-    try { return JSON.parse(fenced[1].trim()) } catch { /* continue */ }
+
+  const fencedMatches = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)]
+  for (const m of fencedMatches) {
+    try { return JSON.parse(m[1].trim()) } catch { /* continue */ }
   }
-  // 3. 提取最外层 { ... }
-  const first = text.indexOf('{')
-  const last = text.lastIndexOf('}')
-  if (first >= 0 && last > first) {
-    return JSON.parse(text.slice(first, last + 1))
+
+  // 平衡大括号扫描，提取最完整的合法 JSON 对象
+  let best = null
+  for (let start = text.indexOf('{'); start !== -1; start = text.indexOf('{', start + 1)) {
+    let depth = 0
+    let inStr = false
+    let esc = false
+    for (let i = start; i < text.length; i++) {
+      const ch = text[i]
+      if (inStr) {
+        if (esc) esc = false
+        else if (ch === '\\') esc = true
+        else if (ch === '"') inStr = false
+        continue
+      }
+      if (ch === '"') { inStr = true; continue }
+      if (ch === '{') depth++
+      else if (ch === '}') {
+        depth--
+        if (depth === 0) {
+          const cand = text.slice(start, i + 1)
+          try {
+            const obj = JSON.parse(cand)
+            if (obj && typeof obj === 'object' && (!best || cand.length > best.len)) {
+              best = { obj, len: cand.length }
+            }
+          } catch { /* continue */ }
+          break
+        }
+      }
+    }
   }
+  if (best) return best.obj
   throw new Error('无法从模型输出中解析合法 JSON')
 }
 

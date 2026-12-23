@@ -166,10 +166,13 @@ export async function runFullSiteScan({
 
       const onConsole = msg => {
         if (msg.type() === 'error') {
-          const txt = msg.text()
-          if (!txt.includes('cloudflareinsights.com')) {
-            consoleErrors.push(sanitizeEvidence(txt).slice(0, 200))
-          }
+          const txt = msg.text() || ''
+          const locUrl = msg.location()?.url || ''
+          const isThirdParty = locUrl && !locUrl.startsWith(origin)
+          if (isThirdParty || txt.includes('cloudflareinsights.com')) return
+          // 忽略第三方 beacon 导致的裸 ERR_CONNECTION_CLOSED（无同源失败接口时）
+          if (txt === 'Failed to load resource: net::ERR_CONNECTION_CLOSED' && !locUrl.startsWith(origin)) return
+          consoleErrors.push(sanitizeEvidence(txt).slice(0, 200))
         }
       }
       const onPageError = err => {
