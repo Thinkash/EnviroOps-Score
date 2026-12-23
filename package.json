@@ -1,0 +1,14 @@
+{
+  "name": "enviroops-score",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "EnviroOps 独立系统评分引擎：固定用例巡检 + 本地 Claude Code / Codex CLI 深度评估 + 单页可视化看板与详细报告导出",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "cli": "node src/cli.mjs",
+    "test": "node --test tests/core.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EnviroOps-Score · 独立系统评分与本地 AI 深度评估</title>
+  <style>
+    :root {
+      --accent: #0A7440;
+      --accent-h: #086437;
+      --accent-ink: #0A5C36;
+      --accent-soft: #E7F3EC;
+      --accent-soft-2: #F3F9F5;
+      --accent-line: #BFE0CE;
+      --on-accent: #FFFFFF;
+
+      --success: #0C8E4D; --success-ink: #0A5C36; --success-soft: #E7F3EC;
+      --signal: #C96A08; --signal-ink: #7A4207; --signal-soft: #FDF1E2;
+      --danger: #B4301F; --danger-ink: #8C2416; --danger-soft: #FBEDEA;
+      --info: #2B6CB0; --info-ink: #1F4E7F; --info-soft: #EAF1F9;
+
+      --paper: #F5F6F7;
+      --surface: #FFFFFF;
+      --line: #E4E7EC;
+      --line-2: #EEF0F3;
+      --line-3: #F8FAFC;
+      --t900: #111827;
+      --t700: #374151;
+      --t600: #6B7280;
+      --t-faint: #9CA3AF;
+
+      --r-bar: 4px;
+      --r-cell: 6px;
+      --r-ctl: 8px;
+      --r-block: 10px;
+      --r-card: 14px;
+      --e1: 0 1px 2px rgba(16, 28, 24, 0.04);
+      --e3: 0 12px 32px rgba(16, 28, 24, 0.14);
+      --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: var(--font-sans);
+      font-size: 13px;
+      color: var(--t900);
+      background: var(--paper);
+      line-height: 1.5;
+    }
+    button, input, textarea, select { font-family: inherit; font-size: inherit; }
+
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      padding: 12px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+    }
+    .topbar-left { display: flex; align-items: center; gap: 12px; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 7px;
+      background: var(--accent); color: var(--on-accent);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 12px;
+    }
+    .topbar-left h1 { font-size: 17px; font-weight: 700; color: var(--t900); }
+    .topbar-sub { font-size: 12px; color: var(--t600); }
+    .topbar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+    .seg { display: inline-flex; background: var(--line-2); border-radius: var(--r-ctl); padding: 2px; gap: 2px; }
+    .seg-btn {
+      border: none; background: transparent; padding: 5px 10px; border-radius: var(--r-cell);
+      font-size: 12px; color: var(--t700); cursor: pointer;
+    }
+    .seg-btn.is-active { background: var(--surface); color: var(--accent-ink); font-weight: 600; box-shadow: var(--e1); }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+      height: 32px; padding: 0 12px; border-radius: var(--r-ctl);
+      border: 1px solid var(--line); background: var(--surface); color: var(--t700);
+      font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap;
+    }
+    .btn:hover:not(:disabled) { border-color: var(--accent-line); background: var(--accent-soft-2); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+    .btn-primary:hover:not(:disabled) { background: var(--accent-h); border-color: var(--accent-h); }
+    .btn-sm { height: 28px; padding: 0 10px; }
+    .btn-link { border: none; background: transparent; color: var(--accent-ink); padding: 0 4px; cursor: pointer; font-size: 12px; font-weight: 500; }
+    .btn-link:hover { text-decoration: underline; }
+
+    .page { max-width: 1440px; margin: 0 auto; padding: 16px 24px 36px; display: flex; flex-direction: column; gap: 16px; }
+
+    .toolbar, .patrol-strip {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-block);
+      padding: 10px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+    }
+    .row-flex { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .meta { font-size: 12px; color: var(--t600); }
+    .meta strong { color: var(--t900); font-family: var(--font-mono); }
+
+    .overview-grid { display: grid; grid-template-columns: 300px 1fr; gap: 16px; align-items: start; }
+    .card {
+      background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-card);
+      padding: 16px; box-shadow: var(--e1);
+    }
+    .card-hd { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; flex-wrap: wrap; }
+    .card-title { font-size: 14px; font-weight: 600; color: var(--t900); display: flex; align-items: center; gap: 8px; }
+    .card-sub { font-size: 12px; color: var(--t600); }
+
+    .radar-wrap { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .radar-grid, .radar-axis { fill: none; stroke: var(--line); stroke-width: 1; }
+    .radar-cur { fill: var(--accent-soft); fill-opacity: 0.72; stroke: var(--accent); stroke-width: 2; }
+    .radar-prev { fill: var(--info-soft); fill-opacity: 0.4; stroke: var(--info); stroke-width: 1.5; stroke-dasharray: 4 3; }
+    .radar-dot { fill: var(--accent); stroke: var(--surface); stroke-width: 1.5; }
+    .radar-label { font-size: 12px; font-weight: 600; fill: var(--t900); cursor: pointer; }
+
+    .tag {
+      display: inline-flex; align-items: center; padding: 1px 6px; border-radius: var(--r-bar);
+      font-size: 11px; font-weight: 500; white-space: nowrap;
+    }
+    .tag-ok { background: var(--success-soft); color: var(--success-ink); }
+    .tag-warn { background: var(--signal-soft); color: var(--signal-ink); }
+    .tag-bad { background: var(--danger-soft); color: var(--danger-ink); }
+    .tag-info { background: var(--info-soft); color: var(--info-ink); }
+    .tag-muted { background: var(--line-2); color: var(--t600); }
+
+    .dot { width: 6px; height: 6px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+    .dot-ok { background: var(--success); }
+    .dot-warn { background: var(--signal); }
+    .dot-bad { background: var(--danger); }
+    .dot-info { background: var(--info); }
+    .dot-muted { background: var(--t-faint); }
+
+    .pill-group { display: flex; gap: 6px; flex-wrap: wrap; }
+    .pill {
+      padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line);
+      background: var(--surface); color: var(--t700); font-size: 12px; cursor: pointer;
+    }
+    .pill.is-selected { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); font-weight: 600; }
+
+    .tabs-bar { display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); gap: 12px; flex-wrap: wrap; padding-bottom: 6px; margin-bottom: 10px; }
+    .tab-btn { padding: 7px 12px; border: none; background: transparent; color: var(--t600); cursor: pointer; font-size: 13px; position: relative; }
+    .tab-btn.is-active { color: var(--accent-ink); font-weight: 600; }
+    .tab-btn.is-active::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: -7px; height: 2px; background: var(--accent); }
+    .count { margin-left: 4px; padding: 0 6px; border-radius: 999px; background: var(--line-2); font-size: 11px; font-family: var(--font-mono); color: var(--t700); }
+
+    .table-wrap { width: 100%; overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    thead th { background: var(--line-3); color: var(--t600); font-size: 12px; font-weight: 600; padding: 8px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    tbody td { padding: 10px 12px; border-bottom: 1px solid var(--line-2); font-size: 12.5px; vertical-align: middle; }
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr.clickable { cursor: pointer; }
+    tbody tr.clickable:hover { background: var(--accent-soft-2); }
+    .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+    .td-ops { text-align: right; white-space: nowrap; }
+
+    .search-input { height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: var(--r-cell); width: 200px; outline: none; }
+    .search-input:focus { border-color: var(--accent); }
+
+    /* Drawer */
+    .scrim { position: fixed; inset: 0; background: rgba(16, 28, 24, 0.36); z-index: 60; display: none; justify-content: flex-end; }
+    .scrim.open { display: flex; }
+    .drawer { width: 560px; max-width: 100vw; height: 100vh; background: var(--surface); display: flex; flex-direction: column; box-shadow: -8px 0 28px rgba(0, 0, 0, 0.16); }
+    .drawer-hd { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-shrink: 0; }
+    .drawer-body { flex: 1; min-height: 0; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+    .drawer-body > * { flex-shrink: 0; }
+    .drawer-ft { padding: 12px 20px; border-top: 1px solid var(--line); background: var(--line-3); display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-shrink: 0; }
+
+    .hero-next { margin-top: 8px; padding: 10px 12px; border-radius: var(--r-ctl); background: var(--line-3); border-left: 3px solid var(--accent); font-size: 12.5px; }
+
+    .acc { border: 1px solid var(--line); border-radius: var(--r-ctl); background: var(--surface); }
+    .acc-hd {
+      width: 100%; border: none; background: var(--line-3); padding: 10px 12px; min-height: 40px;
+      border-radius: var(--r-ctl); display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; text-align: left;
+    }
+    .acc-body { padding: 11px 12px; border-top: 1px solid var(--line-2); font-size: 12px; color: var(--t700); max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .log-entry { padding-left: 8px; border-left: 2px solid var(--line); }
+
+    /* Modal */
+    .modal-scrim { position: fixed; inset: 0; background: rgba(16, 28, 24, 0.4); z-index: 80; display: none; align-items: center; justify-content: center; padding: 16px; }
+    .modal-scrim.open { display: flex; }
+    .modal-box { width: 860px; max-width: 100%; max-height: 88vh; background: var(--surface); border-radius: var(--r-card); box-shadow: var(--e3); display: flex; flex-direction: column; overflow: hidden; }
+    .modal-hd { padding: 14px 18px; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; align-items: center; font-weight: 700; font-size: 14px; }
+    .modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 12px; }
+    .modal-ft { padding: 12px 18px; border-top: 1px solid var(--line); background: var(--line-3); display: flex; justify-content: flex-end; gap: 8px; }
+
+    .report-pre {
+      white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono);
+      font-size: 12px; line-height: 1.6; background: var(--line-3); border: 1px solid var(--line);
+      border-radius: var(--r-ctl); padding: 14px; color: var(--t900);
+    }
+
+    .form-input, .form-textarea { width: 100%; border: 1px solid var(--line); border-radius: var(--r-cell); padding: 7px 10px; outline: none; }
+    .form-input:focus, .form-textarea:focus { border-color: var(--accent); }
+
+    .toast {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      background: #101C18; color: #FFFFFF; padding: 9px 16px; border-radius: var(--r-ctl);
+      font-size: 12.5px; z-index: 120; display: none; box-shadow: var(--e3);
+    }
+    .toast.show { display: block; }
+
+    @media (max-width: 1024px) { .overview-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-mark">ES</div>
+      <div>
+        <h1>EnviroOps-Score · 系统评分</h1>
+        <div class="topbar-sub" id="headerSub">独立评估仓库 · 固定用例巡检 + 本地 Claude Code / Codex CLI 深度评估（不调用系统内模型）</div>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="seg" role="group" aria-label="本地评估模型">
+        <button type="button" class="seg-btn is-active" data-eval="claude" onclick="setEvaluator('claude')">Claude Code</button>
+        <button type="button" class="seg-btn" data-eval="codex" onclick="setEvaluator('codex')">Codex CLI</button>
+        <button type="button" class="seg-btn" data-eval="dual" onclick="setEvaluator('dual')">双模型对比</button>
+      </div>
+      <div class="seg" role="group" aria-label="视图模式">
+        <button type="button" class="seg-btn is-active" data-mode="mvp" onclick="setViewMode('mvp')">最小首版</button>
+        <button type="button" class="seg-btn" data-mode="explore" onclick="setViewMode('explore')">探索版</button>
+      </div>
+      <button type="button" class="btn btn-primary" id="btnFirstAnomaly" onclick="openFirstAnomaly()">查看首条待跟进</button>
+    </div>
+  </header>
+
+  <main class="page">
+    <!-- 顶部筛选栏 -->
+    <div class="toolbar">
+      <div class="row-flex">
+        <div class="pill-group" id="catPills"></div>
+        <select id="statusSelect" class="search-input" style="width:130px;" onchange="state.status=this.value;render()">
+          <option value="all">全部判定</option>
+          <option value="fail">未达标</option>
+          <option value="patrol_error">未产出结果</option>
+          <option value="ok">达标</option>
+          <option value="untested">未测</option>
+          <option value="tbd">目标待定</option>
+        </select>
+      </div>
+      <div class="row-flex">
+        <span class="meta">目标 <strong id="metaTarget">--</strong></span>
+        <span class="meta">版本 <strong id="metaVer">--</strong></span>
+        <span class="meta">更新 <strong id="metaUpdated">--</strong></span>
+      </div>
+    </div>
+
+    <!-- 一行巡检概况 -->
+    <div class="patrol-strip">
+      <div class="row-flex" id="patrolLeft"></div>
+      <div class="row-flex">
+        <button type="button" class="btn-link" onclick="openReportsModal()">深度评估报告 (<span id="reportCount">0</span>)</button>
+        <button type="button" class="btn-link" onclick="openChecklistModal()">巡检清单 (<span id="modCount">24</span>)</button>
+      </div>
+    </div>
+
+    <!-- 三轴雷达 + 待跟进清单 -->
+    <div class="overview-grid">
+      <section class="card">
+        <div class="card-hd">
+          <div class="card-title">三轴雷达</div>
+          <span class="card-sub">测试样本 · 缺项不算 0</span>
+        </div>
+        <div class="radar-wrap" id="radarBox"></div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd">
+          <div class="card-title">待跟进清单 <span class="count" id="anomalyCount">0</span></div>
+          <div class="row-flex" id="anomalyOps"></div>
+        </div>
+        <div class="table-wrap" id="anomalyTable"></div>
+      </section>
+    </div>
+
+    <!-- 下方原有四页签 -->
+    <section class="card">
+      <div class="tabs-bar">
+        <div class="row-flex" id="tabsList"></div>
+        <input type="text" class="search-input" placeholder="搜索模块或指标" oninput="state.search=this.value.trim();render()" />
+      </div>
+      <div class="table-wrap" id="mainTable"></div>
+    </section>
+  </main>
+
+  <!-- 右侧详情抽屉 -->
+  <div class="scrim" id="drawerScrim" onclick="if(event.target===this)closeDrawer()">
+    <div class="drawer">
+      <div class="drawer-hd">
+        <div>
+          <h3 id="drawerTitle" style="font-size:15px;">指标详情</h3>
+          <div id="drawerSub" class="row-flex" style="margin-top:4px;font-size:12px;color:var(--t600);"></div>
+        </div>
+        <button type="button" class="btn btn-sm" onclick="closeDrawer()">关闭</button>
+      </div>
+      <div class="drawer-body" id="drawerBody"></div>
+      <div class="drawer-ft" id="drawerFt"></div>
+    </div>
+  </div>
+
+  <!-- 通用弹窗（巡检清单 / 深度评估报告） -->
+  <div class="modal-scrim" id="modalScrim" onclick="if(event.target===this)closeModal()">
+    <div class="modal-box">
+      <div class="modal-hd">
+        <span id="modalTitle">弹窗</span>
+        <button type="button" class="btn-link" onclick="closeModal()">关闭</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-ft" id="modalFt"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const CATS = [
+      { code: 'all', label: '全部分类' },
+      { code: 'people', label: '人' },
+      { code: 'matter', label: '事' },
+      { code: 'asset', label: '物' },
+      { code: 'finance', label: '财' },
+    ];
+    const PATROL_CATS = [...CATS, { code: 'pending', label: '待确认' }];
+    const HANDLE_OPTS = ['未处理', '跟进中', '已处理，待复查', '已暂缓'];
+
+    const state = {
+      overview: null,
+      evaluator: 'claude',
+      viewMode: 'mvp',
+      category: 'all',
+      status: 'all',
+      search: '',
+      activeTab: 'product',
+      showAllAnomalies: false,
+      drawerId: null,
+      foldBasis: false,
+      foldLogs: false,
+      busy: false,
+      clCat: 'all',
+      selectedModCode: '',
+    };
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+    }
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    function dotClass(st) {
+      if (st === 'ok' || st === '复查达标' || st === 'enabled') return 'dot-ok';
+      if (st === 'fail' || st === 'patrol_error' || st === 'failed') return 'dot-bad';
+      if (st === 'tbd' || st === '跟进中' || st === '已处理，待复查' || st === 'trial_passed' || st === 'ready_trial') return 'dot-info';
+      if (st === '未处理' || st === 'unclassified') return 'dot-warn';
+      return 'dot-muted';
+    }
+
+    function tagClass(t) {
+      if (t === '实测') return 'tag-ok';
+      if (t === '未测' || t === '目标待定') return 'tag-muted';
+      return 'tag-info';
+    }
+
+    function setEvaluator(mode) {
+      state.evaluator = mode;
+      document.querySelectorAll('[data-eval]').forEach(b => b.classList.toggle('is-active', b.dataset.eval === mode));
+      showToast(`本地评估引擎已切换为：${mode === 'dual' ? 'Claude Code + Codex CLI 双模型对比' : mode === 'claude' ? 'Claude Code CLI' : 'Codex CLI'}`);
+    }
+
+    function setViewMode(mode) {
+      state.viewMode = mode;
+      document.querySelectorAll('[data-mode]').forEach(b => b.classList.toggle('is-active', b.dataset.mode === mode));
+      render();
+    }
+
+    async function api(url, opts = {}) {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...opts,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `请求未成功 (${res.status})`);
+      return data;
+    }
+
+    async function loadOverview() {
+      try {
+        state.overview = await api('/api/overview');
+        render();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    function filteredMetrics() {
+      const list = state.overview?.metrics || [];
+      const q = state.search.toLowerCase();
+      return list.filter(m => {
+        if (state.category !== 'all' && m.category_code !== state.category) return false;
+        if (state.status !== 'all' && m.status !== state.status) return false;
+        if (q && !`${m.module} ${m.issue_title} ${m.metric_name} ${m.route}`.toLowerCase().includes(q)) return false;
+        return true;
+      });
+    }
+
+    function calcAxis(list) {
+      const one = axis => {
+        const valid = list.filter(m => m.axis === axis && typeof m.norm_score === 'number');
+        if (!valid.length) return { score: null, prev: null };
+        const avg = valid.reduce((s, x) => s + x.norm_score, 0) / valid.length;
+        const pv = valid.filter(x => typeof x.prev_norm_score === 'number');
+        const prev = pv.length ? pv.reduce((s, x) => s + x.prev_norm_score, 0) / pv.length : null;
+        return { score: Number(avg.toFixed(1)), prev: prev !== null ? Number(prev.toFixed(1)) : null };
+      };
+      return { product: one('product'), business: one('business'), tech: one('tech') };
+    }
+
+    function renderRadar(scores) {
+      const cx = 130, cy = 98, r = 68;
+      const ang = [-Math.PI / 2, Math.PI / 6, (5 * Math.PI) / 6];
+      const pt = (val, i) => [cx + r * (Math.max(0, Math.min(100, val)) / 100) * Math.cos(ang[i]), cy + r * (Math.max(0, Math.min(100, val)) / 100) * Math.sin(ang[i])];
+      const grids = [25, 50, 75, 100].map(g => `<polygon class="radar-grid" points="${[0,1,2].map(i => pt(g,i).map(n=>n.toFixed(1)).join(',')).join(' ')}"/>`).join('');
+      const axes = [0,1,2].map(i => { const [x,y] = pt(100,i); return `<line class="radar-axis" x1="${cx}" y1="${cy}" x2="${x.toFixed(1)}" y2="${y.toFixed(1)}"/>`; }).join('');
+      const curRaw = [scores.product.score, scores.business.score, scores.tech.score];
+      const curPts = curRaw.map((v, i) => v === null ? null : pt(v, i)).filter(Boolean);
+      const prevRaw = [scores.product.prev, scores.business.prev, scores.tech.prev];
+      const prevPts = prevRaw.map((v, i) => v === null ? null : pt(v, i)).filter(Boolean);
+
+      const shape = (pts, cls) => pts.length === 3
+        ? `<polygon class="${cls}" points="${pts.map(p=>p.map(n=>n.toFixed(1)).join(',')).join(' ')}"/>`
+        : pts.length === 2
+        ? `<line class="${cls}" x1="${pts[0][0].toFixed(1)}" y1="${pts[0][1].toFixed(1)}" x2="${pts[1][0].toFixed(1)}" y2="${pts[1][1].toFixed(1)}"/>`
+        : '';
+
+      return `
+        <svg width="260" height="170" viewBox="0 0 260 170">
+          ${grids}${axes}
+          ${state.viewMode === 'explore' ? shape(prevPts, 'radar-prev') : ''}
+          ${shape(curPts, 'radar-cur')}
+          ${curPts.map(p => `<circle class="radar-dot" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.6"/>`).join('')}
+          <text x="130" y="18" text-anchor="middle" class="radar-label" onclick="state.activeTab='product';render()">产品 ${scores.product.score ?? '未测'}</text>
+          <text x="216" y="152" text-anchor="middle" class="radar-label" onclick="state.activeTab='business';render()">业务 ${scores.business.score ?? '未测'}</text>
+          <text x="44" y="152" text-anchor="middle" class="radar-label" onclick="state.activeTab='tech';render()">技术 ${scores.tech.score ?? '未测'}</text>
+        </svg>
+      `;
+    }
+
+    function render() {
+      const ov = state.overview;
+      if (!ov) return;
+
+      document.getElementById('metaTarget').textContent = ov.target_url;
+      document.getElementById('metaVer').textContent = ov.app_version;
+      document.getElementById('metaUpdated').textContent = ov.updated_at;
+      document.getElementById('modCount').textContent = ov.modules.length;
+      document.getElementById('reportCount').textContent = (ov.reports || []).length;
+
+      document.getElementById('catPills').innerHTML = CATS.map(c =>
+        `<button type="button" class="pill ${state.category === c.code ? 'is-selected' : ''}" onclick="state.category='${c.code}';render()">${c.label}</button>`
+      ).join('');
+
+      const ps = ov.patrol_summary;
+      document.getElementById('patrolLeft').innerHTML = `
+        <span><i class="dot dot-ok"></i>最近巡检 <strong class="num">${esc(ps.last_time)}</strong> · <strong class="num">${ps.enabled_mods}/${ps.total_mods}</strong> 模块</span>
+        <span>未接入 <strong class="num">${ps.not_ready}</strong></span>
+        <span>未通过 <strong class="num">${ps.failed_mods}</strong></span>
+        <span class="tag ${ps.has_real_data ? 'tag-ok' : 'tag-info'}">${ps.has_real_data ? '实测' : '示例'}</span>
+      `;
+
+      const list = filteredMetrics();
+      document.getElementById('radarBox').innerHTML = renderRadar(calcAxis(list));
+
+      const pOrder = { P0: 0, P1: 1, P2: 2 };
+      const anomalies = list.filter(m => m.status === 'fail' || m.status === 'patrol_error')
+        .sort((a, b) => (pOrder[a.priority] ?? 9) - (pOrder[b.priority] ?? 9));
+      document.getElementById('anomalyCount').textContent = anomalies.length;
+      document.getElementById('btnFirstAnomaly').disabled = !anomalies.length;
+
+      document.getElementById('anomalyOps').innerHTML = anomalies.length > 3
+        ? `<button type="button" class="btn-link" onclick="state.showAllAnomalies=!state.showAllAnomalies;render()">${state.showAllAnomalies ? '收起' : `查看全部 (${anomalies.length})`}</button>`
+        : '';
+
+      const vis = state.showAllAnomalies ? anomalies : anomalies.slice(0, 3);
+      document.getElementById('anomalyTable').innerHTML = vis.length ? `
+        <table>
+          <thead><tr>${state.viewMode === 'explore' ? '<th>级别</th>' : ''}<th>模块与问题</th><th>当前值 / 目标</th><th>处理状态</th><th class="td-ops">操作</th></tr></thead>
+          <tbody>
+            ${vis.map(m => `
+              <tr class="clickable" onclick="openDrawer('${esc(m.id)}')">
+                ${state.viewMode === 'explore' ? `<td><span class="tag ${m.priority === 'P0' ? 'tag-bad' : 'tag-warn'}">${esc(m.priority)}</span></td>` : ''}
+                <td><strong>${esc(m.module)} · ${esc(m.issue_title)}</strong> <span class="tag ${tagClass(m.short_tag)}">${esc(m.short_tag)}</span></td>
+                <td class="num"><strong>${esc(m.current_display)}</strong> / ${esc(m.target_display)}</td>
+                <td><i class="dot ${dotClass(m.handle_status)}"></i>${esc(m.handle_status)}</td>
+                <td class="td-ops"><button type="button" class="btn-link" onclick="event.stopPropagation();openDrawer('${esc(m.id)}')">查看</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div style="padding:24px;text-align:center;color:var(--t600);">当前无待跟进项</div>';
+
+      const product = list.filter(m => m.axis === 'product');
+      const business = list.filter(m => m.axis === 'business');
+      const tech = list.filter(m => m.axis === 'tech');
+      const followups = list.filter(m => ['跟进中', '已处理，待复查', '复查达标'].includes(m.handle_status) || (m.logs && m.logs.length > 1));
+
+      const tabs = [
+        { k: 'product', label: '产品指标', n: product.length },
+        { k: 'business', label: '业务指标', n: business.length },
+        { k: 'tech', label: '技术指标', n: tech.length },
+        { k: 'followups', label: '跟进与复查记录', n: followups.length },
+      ];
+      document.getElementById('tabsList').innerHTML = tabs.map(t =>
+        `<button type="button" class="tab-btn ${state.activeTab === t.k ? 'is-active' : ''}" onclick="state.activeTab='${t.k}';render()">${t.label}<span class="count">${t.n}</span></button>`
+      ).join('');
+
+      const rows = state.activeTab === 'product' ? product
+        : state.activeTab === 'business' ? business
+        : state.activeTab === 'tech' ? tech
+        : followups;
+
+      document.getElementById('mainTable').innerHTML = rows.length ? `
+        <table>
+          <thead><tr><th>分类 · 模块</th><th>指标</th><th>当前值 / 目标</th><th>指标判定</th><th>处理状态</th><th class="td-ops">操作</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr class="clickable" onclick="openDrawer('${esc(r.id)}')">
+                <td><strong>${esc(r.cat)} · ${esc(r.module)}</strong></td>
+                <td>${esc(r.metric_name)} <span class="tag ${tagClass(r.short_tag)}">${esc(r.short_tag)}</span></td>
+                <td class="num"><strong>${esc(r.current_display)}</strong> / ${esc(r.target_display)}</td>
+                <td><i class="dot ${dotClass(r.status)}"></i>${esc(r.status_label)}</td>
+                <td><i class="dot ${dotClass(r.handle_status)}"></i>${esc(r.handle_status)}</td>
+                <td class="td-ops"><button type="button" class="btn-link" onclick="event.stopPropagation();openDrawer('${esc(r.id)}')">查看</button></td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      ` : '<div style="padding:24px;text-align:center;color:var(--t600);">暂无匹配项</div>';
+    }
+
+    function openFirstAnomaly() {
+      const m = filteredMetrics().find(x => x.status === 'fail' || x.status === 'patrol_error');
+      if (m) openDrawer(m.id);
+    }
+
+    function openDrawer(id) {
+      state.drawerId = id;
+      state.foldBasis = false;
+      state.foldLogs = false;
+      renderDrawer();
+      document.getElementById('drawerScrim').classList.add('open');
+    }
+
+    function closeDrawer() {
+      document.getElementById('drawerScrim').classList.remove('open');
+      state.drawerId = null;
+    }
+
+    function renderDrawer() {
+      const m = state.overview?.metrics.find(x => x.id === state.drawerId);
+      if (!m) return;
+      document.getElementById('drawerTitle').textContent = m.issue_title;
+      document.getElementById('drawerSub').innerHTML = `
+        <span>${esc(m.module)} · ${esc(m.axis_label)}</span>
+        <span class="tag ${tagClass(m.short_tag)}">${esc(m.short_tag)}</span>
+        <span><i class="dot ${dotClass(m.handle_status)}"></i>${esc(m.handle_status)}</span>
+      `;
+
+      const aiHtml = (m.ai_scores && m.ai_scores.length)
+        ? `<div class="row-flex" style="margin-top:6px;">${m.ai_scores.map(a => `<span class="tag tag-info">${esc(a.engine)} ${a.score_10 ?? '待核实'}/10</span>`).join('')}</div>`
+        : '';
+
+      const totalEntries = (m.logs || []).reduce((s, d) => s + d.entries.length, 0);
+      const curHandle = HANDLE_OPTS.includes(m.handle_status) ? m.handle_status : '';
+      const canRecheck = m.module_code === 'emp_profile';
+
+      document.getElementById('drawerBody').innerHTML = `
+        <div>
+          <div class="row-flex">
+            <strong class="num" style="font-size:17px;">${esc(m.current_display)} / ${esc(m.target_display)}</strong>
+            <span class="num" style="color:${m.status === 'ok' ? 'var(--success-ink)' : 'var(--danger-ink)'};font-weight:600;">${esc(m.gap_text)}</span>
+            <span><i class="dot ${dotClass(m.status)}"></i>${esc(m.status_label)}</span>
+          </div>
+          <div class="hero-next"><strong>${m.suggestion_pending ? '' : '建议：'}</strong>${esc(m.suggestion)}</div>
+          ${aiHtml}
+        </div>
+
+        <div class="acc">
+          <button type="button" class="acc-hd" onclick="state.foldBasis=!state.foldBasis;renderDrawer()">
+            <span><strong>评分依据</strong> <span style="color:var(--t600);margin-left:6px;">${esc(m.basis_count)}</span></span>
+            <span style="color:var(--accent-ink);font-weight:600;">${state.foldBasis ? '收起' : '展开'}</span>
+          </button>
+          ${state.foldBasis ? `
+            <div class="acc-body">
+              <div><strong>来源与版本：</strong>${esc(m.source)}（${esc(m.version)}）</div>
+              <div><strong>样本与口径：</strong>${esc(m.sample_desc)}</div>
+              <div><strong>路由：</strong><code class="num">${esc(m.route)}</code></div>
+              <div><strong>脱敏证据：</strong>${esc(m.raw_evidence)}</div>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="acc">
+          <button type="button" class="acc-hd" onclick="state.foldLogs=!state.foldLogs;renderDrawer()">
+            <span><strong>巡检记录</strong> <span style="color:var(--t600);margin-left:6px;">${(m.logs || []).length} 天 · ${totalEntries} 条</span></span>
+            <span style="color:var(--accent-ink);font-weight:600;">${state.foldLogs ? '收起' : '展开'}</span>
+          </button>
+          ${state.foldLogs ? `
+            <div class="acc-body">
+              ${(m.logs || []).map(d => `
+                <div>
+                  <strong class="num">${esc(d.date)}</strong>
+                  ${d.entries.map(e => `<div class="log-entry"><span class="num" style="color:var(--t600);margin-right:6px;">${esc(e.time)}</span><strong>${esc(e.kind)}：</strong>${esc(e.text)}</div>`).join('')}
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+
+        <div style="display:flex;flex-direction:column;gap:8px;">
+          <div style="font-weight:600;font-size:12px;color:var(--t700);">处理跟进（与指标判定分离）</div>
+          <div class="pill-group" id="drawerHandlePills">
+            ${HANDLE_OPTS.map(o => `<button type="button" class="pill ${curHandle === o ? 'is-selected' : ''}" data-h="${esc(o)}" onclick="pickHandle(this)">${esc(o)}</button>`).join('')}
+          </div>
+          <input type="text" class="form-input" id="dOwner" value="${esc(m.owner || '')}" placeholder="负责人（选填，如 香月）" />
+          <textarea class="form-textarea" rows="2" id="dNote" placeholder="处理备注">${esc(m.note || '')}</textarea>
+        </div>
+      `;
+
+      document.getElementById('drawerFt').innerHTML = `
+        <button type="button" class="btn" ${!canRecheck || state.busy ? 'disabled' : ''} title="${canRecheck ? '' : '当前仅「人 · 员工档案」支持完整固定用例复查'}" onclick="runRecheck('${esc(m.id)}')">
+          ${state.busy ? '巡检与本地模型评估中...' : `执行下轮复查 (${state.evaluator})`}
+        </button>
+        <div class="row-flex">
+          <button type="button" class="btn" onclick="closeDrawer()">取消</button>
+          <button type="button" class="btn btn-primary" onclick="saveHandle('${esc(m.id)}')">保存处理</button>
+        </div>
+      `;
+    }
+
+    function pickHandle(btn) {
+      document.querySelectorAll('#drawerHandlePills .pill').forEach(p => p.classList.remove('is-selected'));
+      btn.classList.add('is-selected');
+    }
+
+    async function saveHandle(id) {
+      const sel = document.querySelector('#drawerHandlePills .pill.is-selected')?.dataset.h;
+      if (!sel) return showToast('请先选择处理状态后再保存');
+      try {
+        const updated = await api(`/api/metrics/${encodeURIComponent(id)}/handle`, {
+          method: 'POST',
+          body: JSON.stringify({
+            handle_status: sel,
+            owner: document.getElementById('dOwner').value.trim(),
+            note: document.getElementById('dNote').value.trim(),
+          }),
+        });
+        showToast(`处理状态已更新为「${updated.handle_status}」，指标判定仍为「${updated.status_label}」`);
+        await loadOverview();
+        renderDrawer();
+      } catch (err) {
+        showToast(err.message);
+      }
+    }
+
+    async function runRecheck(id) {
+      if (state.busy) return;
+      state.busy = true;
+      renderDrawer();
+      showToast(`正在跑固定用例并调用本地 ${state.evaluator} 模型评估，请稍候...`);
+      try {
+        const res = await api(`/api/metrics/${encodeURIComponent(id)}/recheck`, {
+          method: 'POST',
+          body: JSON.stringify({ evaluator: state.evaluator }),
+        });
+        state.foldLogs = true;
+        await loadOverview();
+        renderDrawer();
+        showToast(`复查完成：${res.patrol.passed}/${res.patrol.total} 通过，综合评估 ${res.evaluation?.overall_score_10 ?? '待核实'}/10`);
+        if (res.report?.run_id) openReportDetail(res.report.run_id);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        state.busy = false;
+        renderDrawer();
+      }
+    }
+
+    function openChecklistModal() {
+      state.clCat = 'all';
+      state.selectedModCode = '';
+      document.getElementById('modalTitle').textContent = `巡检清单（人 / 事 / 物 / 财 · ${state.overview?.modules.length || 0} 模块）`;
+      renderChecklistBody();
+      document.getElementById('modalFt').innerHTML = `<button type="button" class="btn btn-primary" onclick="closeModal()">关闭</button>`;
+      document.getElementById('modalScrim').classList.add('open');
+    }
+
+    function renderChecklistBody() {
+      const mods = state.overview?.modules || [];
+      const list = state.clCat === 'all' ? mods : mods.filter(m => m.category_code === state.clCat);
+      document.getElementById('modalBody').innerHTML = `
+        <div class="pill-group">
+          ${PATROL_CATS.map(c => {
+            const cnt = c.code === 'all' ? mods.length : mods.filter(m => m.category_code === c.code).length;
+            return `<button type="button" class="pill ${state.clCat === c.code ? 'is-selected' : ''}" onclick="state.clCat='${c.code}';renderChecklistBody()">${c.label} (${cnt})</button>`;
+          }).join('')}
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>模块</th><th>路由</th><th>状态</th><th class="td-ops">操作（当前本地模型：${esc(state.evaluator)}）</th></tr></thead>
+            <tbody>
+              ${list.map(m => {
+                let btns = '';
+                if (m.state === 'need_config' || m.state === 'unclassified') {
+                  btns = `<button type="button" class="btn-link" onclick="cfgMod('${esc(m.code)}')">配置巡检</button>`;
+                } else if (m.state === 'trial_passed') {
+                  btns = `<button type="button" class="btn btn-sm btn-primary" onclick="enableMod('${esc(m.code)}')">启用每日巡检</button>`;
+                } else {
+                  btns = `
+                    <button type="button" class="btn btn-sm" ${state.busy ? 'disabled' : ''} onclick="trialMod('${esc(m.code)}', false)">试跑 + 本地AI评估</button>
+                    <button type="button" class="btn-link" ${state.busy ? 'disabled' : ''} onclick="trialMod('${esc(m.code)}', true)">仅跑用例</button>
+                  `;
+                }
+                return `
+                  <tr>
+                    <td><strong>${esc(m.category)} · ${esc(m.name)}</strong></td>
+                    <td class="num">${esc(m.route)}</td>
+                    <td><i class="dot ${dotClass(m.state)}"></i>${esc(m.state)}</td>
+                    <td class="td-ops">${btns}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function cfgMod(code) {
+      try {
+        await api(`/api/modules/${encodeURIComponent(code)}`, { method: 'PUT', body: JSON.stringify({}) });
+        await loadOverview();
+        renderChecklistBody();
+        showToast('已完成配置，可试跑一次');
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function enableMod(code) {
+      try {
+        await api(`/api/modules/${encodeURIComponent(code)}/enable`, { method: 'POST', body: JSON.stringify({}) });
+        await loadOverview();
+        renderChecklistBody();
+        showToast('已启用每日巡检');
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function trialMod(code, skipAI) {
+      if (state.busy) return;
+      state.busy = true;
+      renderChecklistBody();
+      showToast(skipAI ? '正在执行固定用例巡检...' : `正在执行固定用例并调用本地 ${state.evaluator} 深度评估，请稍候...`);
+      try {
+        const res = await api(`/api/modules/${encodeURIComponent(code)}/trial`, {
+          method: 'POST',
+          body: JSON.stringify({ evaluator: state.evaluator, skip_ai: skipAI }),
+        });
+        await loadOverview();
+        renderChecklistBody();
+        showToast(`试跑完成：${res.patrol.passed}/${res.patrol.total} 通过`);
+        if (res.report?.run_id) openReportDetail(res.report.run_id);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        state.busy = false;
+        renderChecklistBody();
+      }
+    }
+
+    function openReportsModal() {
+      const reps = state.overview?.reports || [];
+      document.getElementById('modalTitle').textContent = `本地 AI 深度评估报告（${reps.length} 份）`;
+      document.getElementById('modalBody').innerHTML = reps.length ? `
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>批次</th><th>模块</th><th>本地引擎</th><th>综合分 (10分制)</th><th>时间</th><th class="td-ops">操作</th></tr></thead>
+            <tbody>
+              ${reps.map(r => `
+                <tr>
+                  <td class="num">${esc(r.run_id)}</td>
+                  <td><strong>${esc(r.module_name)}</strong></td>
+                  <td>${esc(r.evaluator_mode)}${r.divergence_alert ? ` <span class="tag tag-warn">分歧 ${r.divergence_gap_10}</span>` : ''}</td>
+                  <td class="num"><strong>${r.overall_score_10 ?? '待核实'}</strong> / 10</td>
+                  <td class="num">${esc(r.created_at)}</td>
+                  <td class="td-ops">
+                    <button type="button" class="btn-link" onclick="openReportDetail('${esc(r.run_id)}')">查看全文</button>
+                    <a class="btn-link" href="/api/reports/${encodeURIComponent(r.run_id)}/markdown" download>下载 .md</a>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      ` : '<div style="padding:28px;text-align:center;color:var(--t600);">暂无深度评估报告。请在「巡检清单」中点击「试跑 + 本地AI评估」或运行命令行 `npm run cli`。</div>';
+      document.getElementById('modalFt').innerHTML = `<button type="button" class="btn btn-primary" onclick="closeModal()">关闭</button>`;
+      document.getElementById('modalScrim').classList.add('open');
+    }
+
+    async function openReportDetail(runId) {
+      try {
+        const rep = await api(`/api/reports/${encodeURIComponent(runId)}`);
+        document.getElementById('modalTitle').textContent = `深度评估报告 · ${rep.module_name}（${rep.run_id}）`;
+        document.getElementById('modalBody').innerHTML = `
+          <div class="row-flex">
+            <span class="tag tag-ok">综合分 ${rep.overall_score_10 ?? '待核实'} / 10</span>
+            <span class="tag tag-info">引擎：${esc(rep.evaluator_mode)}</span>
+            ${rep.divergence_alert ? `<span class="tag tag-warn">双模型分歧 ${rep.divergence_gap_10} 分</span>` : ''}
+            <a class="btn btn-sm" href="/api/reports/${encodeURIComponent(rep.run_id)}/markdown" download>导出 Markdown 报告</a>
+          </div>
+          <pre class="report-pre">${esc(rep.markdown)}</pre>
+        `;
+        document.getElementById('modalFt').innerHTML = `
+          <button type="button" class="btn" onclick="openReportsModal()">返回列表</button>
+          <button type="button" class="btn btn-primary" onclick="closeModal()">关闭</button>
+        `;
+        document.getElementById('modalScrim').classList.add('open');
+      } catch (err) { showToast(err.message); }
+    }
+
+    function closeModal() {
+      document.getElementById('modalScrim').classList.remove('open');
+    }
+
+    loadOverview();
+  </script>
+</body>
+</html>
