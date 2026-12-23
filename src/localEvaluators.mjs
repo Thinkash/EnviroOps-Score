@@ -235,7 +235,7 @@ function runProcessWithStdin(command, args, stdinText, timeoutMs = 120000) {
 async function invokeClaudeCLI(prompt, timeoutMs) {
   const { stdout } = await runProcessWithStdin(
     'claude',
-    ['-p', '--output-format', 'text'],
+    ['-p', '--output-format', 'text', '--tools=""'],
     prompt,
     timeoutMs,
   )
